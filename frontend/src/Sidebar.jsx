@@ -9,9 +9,10 @@ import LanguageSwitch from './components/Utils/LanguageSwitch';
 import { axiosApi } from './config/AxiosInstance';
 import { useTranslation } from 'react-i18next';
 import {applicationTitle} from './config/ApplicationTitle';
-import { FaToolbox, FaBroom, FaTruckLoading } from "react-icons/fa";
+import { FaToolbox, FaBroom, FaTruckLoading, FaRegHandshake } from "react-icons/fa";
 
 const roleHierarchy = {
+  user: 0,
   admin: 1,
 };
 
@@ -20,6 +21,7 @@ export default function Sidebar({ isOpen, onToggle, setLoading, onLogout }) {
   const { t } = useTranslation();
 
   const menuItems = [
+  { key: "ligne", label: "Réception ligne", icon: FaRegHandshake, path: "/ligne", minRole: "user" },
   { key: "equipements", label: t("equipements"), icon: FaToolbox, path: "/equipements", minRole: "admin" },
   { key: "nettoyage", label: t("nettoyage"), icon: FaBroom, path: "/nettoyage", minRole: "admin" },
   { key: "chariots", label: t("chariots"), icon: FaTruckLoading, path: "/chariots", minRole: "admin" },

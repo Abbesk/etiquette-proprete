@@ -19,6 +19,7 @@ import CleanEquipmentsPage from './pages/CleanEquipmentsPage.jsx';
 import CartRequestsPage from './pages/CartRequestsPage.jsx';
 import CartPreparationPage from './pages/CartPreparationPage.jsx';
 import ReportPage from './pages/ReportPage.jsx';
+import LineReceptionPage from './pages/LineReceptionPage.jsx';
 
 
 
@@ -35,9 +36,10 @@ export default function App() {
     setToken('');
   };
 
-  const defaultRoute = token ? "/home" : "/login";
-
   const role = userData?.user?.roles?.[0]?.name;
+
+  const defaultPrivateRoute = role === "user" ? "/ligne" : "/home";
+  const defaultRoute = token ? defaultPrivateRoute : "/login";
 
   return (
     <>
@@ -67,6 +69,15 @@ export default function App() {
                 element={
                   <RoleRoute role={role} allowedRoles={['admin']}>
                     <HomePage />
+                  </RoleRoute>
+                }
+              />
+
+              <Route
+                path="/ligne"
+                element={
+                  <RoleRoute role={role} allowedRoles={['user','admin']}>
+                    <LineReceptionPage />
                   </RoleRoute>
                 }
               />

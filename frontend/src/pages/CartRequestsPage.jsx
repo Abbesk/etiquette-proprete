@@ -8,7 +8,9 @@ import {
   FaBoxes,
   FaCalendarAlt,
   FaIndustry,
-  FaUser
+  FaUser,
+  FaTruck,
+  FaUndoAlt
 } from "react-icons/fa";
 import { useAppData } from "../contexts/AppDataContext";
 import StatusPill from "../components/ui/StatusPill";
@@ -36,9 +38,9 @@ function urgencyBadge(dateSouhaitee) {
   return null;
 }
 
-function pct(picked, total) {
+function pct(done, total) {
   if (!total) return 0;
-  return Math.min(100, Math.round((picked / total) * 100));
+  return Math.min(100, Math.round((done / total) * 100));
 }
 
 function ProgressRing({ value }) {
@@ -74,9 +76,36 @@ function ColumnShell({ title, icon, count, headerVariant, children }) {
   );
 }
 
-function Card({ r, onOpen }) {
-  const total = r._total;
-  const picked = r._picked;
+function SegmentedToggle({ value, onChange }) {
+  return (
+    <div className="inline-flex rounded-2xl bg-white shadow-sm p-1 border">
+      <button
+        onClick={() => onChange("deliver")}
+        className={`px-4 py-2 rounded-2xl font-extrabold transition inline-flex items-center gap-2 ${
+          value === "deliver" ? "bg-[#790022] text-white" : "text-[#790022] hover:bg-gray-100"
+        }`}
+      >
+        <FaTruck />
+        À livrer
+      </button>
+      <button
+        onClick={() => onChange("retrieve")}
+        className={`px-4 py-2 rounded-2xl font-extrabold transition inline-flex items-center gap-2 ${
+          value === "retrieve" ? "bg-[#790022] text-white" : "text-[#790022] hover:bg-gray-100"
+        }`}
+      >
+        <FaUndoAlt />
+        À récupérer
+      </button>
+    </div>
+  );
+}
+
+/** ---------- Cards ---------- **/
+
+function DeliverCard({ r, onOpen }) {
+  const total = r._totalDeliver;
+  const picked = r._pickedDeliver;
   const p = pct(picked, total);
   const urgent = urgencyBadge(r.dateSouhaitee);
 
@@ -164,85 +193,274 @@ function Card({ r, onOpen }) {
   );
 }
 
+function retrieveState(r) {
+  const deliverTotal = r.requiredEquipmentRefs?.length || 0;
+  const deliverPicked = r.pickedEquipmentRefs?.length || 0;
+  const deliverDone = deliverTotal > 0 && deliverPicked === deliverTotal;
+
+  const retrieveTotal = r.retrieveEquipmentRefs?.length || 0;
+  const scanned = (r.retrieveScannedRefs || r.lineScannedRetrieveRefs || []).length;
+
+  // Si pas de liste à récupérer, on peut l’exclure ailleurs
+  if (!retrieveTotal) return { code: "none", label: "Aucune récupération", pill: "gris", accent: "from-gray-300 to-gray-100" };
+
+  if (!deliverDone) {
+    return { code: "wait_deliver", label: "En attente (livraison)", pill: "gris", accent: "from-gray-400 to-gray-200" };
+  }
+  if (scanned === 0) {
+    return { code: "not_scanned", label: "Pas encore scanné", pill: "jaune", accent: "from-yellow-400 to-yellow-200" };
+  }
+  if (scanned < retrieveTotal) {
+    return { code: "scan_progress", label: "Scan en cours", pill: "bordeaux", accent: "from-[#790022] to-[#790022]/30" };
+  }
+
+  // Tout scanné par l’opérateur => prêt à récupérer (sauf si déjà validé récupéré)
+  if (r.retrieveReceivedByToolingAt) {
+    return { code: "picked", label: "Récupéré", pill: "ok", accent: "from-emerald-500 to-emerald-200" };
+  }
+  return { code: "ready", label: "Prêt à récupérer", pill: "ok", accent: "from-emerald-500 to-emerald-200" };
+}
+
+function RetrieveCard({ r, onOpen }) {
+  const st = retrieveState(r);
+
+  const retrieveTotal = r.retrieveEquipmentRefs?.length || 0;
+  const scanned = (r.retrieveScannedRefs || r.lineScannedRetrieveRefs || []).length;
+  const p = pct(scanned, retrieveTotal);
+
+  const deliverTotal = r._totalDeliver;
+  const deliverPicked = r._pickedDeliver;
+  const deliverP = pct(deliverPicked, deliverTotal);
+
+  const urgent = urgencyBadge(r.dateSouhaitee);
+  const cartVariant = r.cartRef ? "bordeaux" : "gris";
+
+  return (
+    <button
+      onClick={onOpen}
+      className="w-full text-left rounded-2xl bg-white shadow-sm hover:shadow-lg transition cursor-pointer overflow-hidden transform hover:-translate-y-0.5"
+    >
+      <div className={`h-1 bg-gradient-to-r ${st.accent}`} />
+      <div className="p-5">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <div className="text-lg font-extrabold text-[#790022]">{r.id}</div>
+              <StatusPill variant={st.pill}>{st.label}</StatusPill>
+              {urgent ? <StatusPill variant={urgent.variant}>{urgent.label}</StatusPill> : null}
+            </div>
+
+            <div className="mt-1 text-sm text-gray-700 flex items-center gap-2">
+              <FaIndustry className="text-gray-500" />
+              <span className="font-semibold">{r.ligneProduction}</span>
+            </div>
+          </div>
+
+          <ProgressRing value={p} />
+        </div>
+
+        <div className="mt-4 grid grid-cols-2 gap-2 text-sm">
+          <div className="text-gray-600 flex items-center gap-2">
+            <FaUser className="text-gray-500" />
+            <span>Demandeur</span>
+          </div>
+          <div className="font-semibold text-gray-900 truncate">{r.demandeur}</div>
+
+          <div className="text-gray-600 flex items-center gap-2">
+            <FaCalendarAlt className="text-gray-500" />
+            <span>Souhaitée</span>
+          </div>
+          <div className="font-semibold text-gray-900">{formatFR(r.dateSouhaitee, true)}</div>
+        </div>
+
+        <div className="mt-4 flex items-center justify-between gap-2 flex-wrap">
+          <StatusPill variant={cartVariant}>
+            <span className="inline-flex items-center gap-2">
+              <FaShoppingCart />
+              {r.cartRef ? r.cartRef : "Chariot non assigné"}
+            </span>
+          </StatusPill>
+
+          <StatusPill variant={scanned === retrieveTotal && retrieveTotal > 0 ? "ok" : scanned > 0 ? "bordeaux" : "gris"}>
+            <span className="inline-flex items-center gap-2">
+              <FaUndoAlt />
+              {scanned}/{retrieveTotal} récup.
+            </span>
+          </StatusPill>
+
+          <StatusPill variant={deliverPicked === deliverTotal && deliverTotal > 0 ? "ok" : deliverPicked > 0 ? "bordeaux" : "gris"}>
+            <span className="inline-flex items-center gap-2">
+              <FaTruck />
+              {deliverPicked}/{deliverTotal} livr.
+            </span>
+          </StatusPill>
+        </div>
+
+        <div className="mt-3 h-2 rounded-full bg-gray-200 overflow-hidden">
+          <div className="h-2 rounded-full bg-[#790022]" style={{ width: `${p}%` }} />
+        </div>
+
+        <div className="mt-4 flex items-center justify-end text-sm font-extrabold text-[#790022]">
+          <span className="inline-flex items-center gap-2">
+            <FaClipboardList />
+            Ouvrir
+          </span>
+        </div>
+      </div>
+    </button>
+  );
+}
+
+/** ---------- Page ---------- **/
+
 export default function CartRequestsPage() {
   const { requests } = useAppData();
   const navigate = useNavigate();
-  const [q, setQ] = useState("");
 
-  const enriched = useMemo(() => {
+  const [q, setQ] = useState("");
+  const [view, setView] = useState("deliver"); // deliver | retrieve
+
+  const baseEnriched = useMemo(() => {
     const qq = q.trim().toLowerCase();
-    return requests
+    return (requests || [])
       .filter((r) => {
         if (!qq) return true;
-        return (r.id + " " + r.ligneProduction + " " + r.demandeur).toLowerCase().includes(qq);
+        return (r.id + " " + r.ligneProduction + " " + r.demandeur + " " + (r.cartRef || ""))
+          .toLowerCase()
+          .includes(qq);
       })
       .map((r) => {
-        const total = r.requiredEquipmentRefs?.length || 0;
-        const picked = r.pickedEquipmentRefs?.length || 0;
+        const totalDeliver = r.requiredEquipmentRefs?.length || 0;
+        const pickedDeliver = r.pickedEquipmentRefs?.length || 0;
         const statusNorm = normalizeStatus(r.status);
-        return { ...r, _total: total, _picked: picked, _statusNorm: statusNorm };
+        return { ...r, _totalDeliver: totalDeliver, _pickedDeliver: pickedDeliver, _statusNorm: statusNorm };
       })
       .sort((a, b) => new Date(a.dateSouhaitee).getTime() - new Date(b.dateSouhaitee).getTime());
   }, [requests, q]);
 
-  const cols = useMemo(() => {
+  const deliverCols = useMemo(() => {
     return {
-      "à faire": enriched.filter((r) => r._statusNorm === "à faire"),
-      "en cours": enriched.filter((r) => r._statusNorm === "en cours"),
-      "terminé": enriched.filter((r) => r._statusNorm === "terminé")
+      "à faire": baseEnriched.filter((r) => r._statusNorm === "à faire"),
+      "en cours": baseEnriched.filter((r) => r._statusNorm === "en cours"),
+      "terminé": baseEnriched.filter((r) => r._statusNorm === "terminé")
     };
-  }, [enriched]);
+  }, [baseEnriched]);
+
+  const retrieveEnriched = useMemo(() => {
+    // Liste "à récupérer" = uniquement les demandes qui ont une liste retrieveEquipmentRefs
+    return baseEnriched.filter((r) => (r.retrieveEquipmentRefs?.length || 0) > 0);
+  }, [baseEnriched]);
+
+  const retrieveCols = useMemo(() => {
+    const cols = { attente: [], scan: [], pret: [], recupere: [] };
+
+    for (const r of retrieveEnriched) {
+      const st = retrieveState(r).code;
+      if (st === "wait_deliver") cols.attente.push(r);
+      else if (st === "not_scanned" || st === "scan_progress") cols.scan.push(r);
+      else if (st === "ready") cols.pret.push(r);
+      else if (st === "picked") cols.recupere.push(r);
+      else cols.attente.push(r);
+    }
+
+    return cols;
+  }, [retrieveEnriched]);
 
   return (
     <div className="min-h-screen p-10 bg-gradient-to-b from-gray-50 to-gray-200">
       <div className="max-w-7xl mx-auto space-y-6">
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-          <div>
-            <h1 className="text-4xl font-extrabold text-[#790022]">Chariots à préparer</h1>
+          <div className="space-y-3">
+            <h1 className="text-4xl font-extrabold text-[#790022]">Chariots</h1>
+            <SegmentedToggle value={view} onChange={setView} />
           </div>
 
-          <div className="w-full lg:w-[420px]">
+          <div className="w-full lg:w-[460px]">
             <input
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              placeholder="Rechercher (demande, ligne, demandeur)…"
+              placeholder="Rechercher (demande, ligne, demandeur, chariot)…"
               className="w-full rounded-2xl px-4 py-3 bg-white shadow-sm focus:outline-none focus:ring-2 focus:ring-[#790022]"
             />
           </div>
         </div>
 
-        <div className="grid lg:grid-cols-3 gap-6">
-          <ColumnShell title="À faire" icon={<FaClipboardList />} count={cols["à faire"].length} headerVariant="jaune">
-            {cols["à faire"].length ? (
-              cols["à faire"].map((r) => <Card key={r.id} r={r} onOpen={() => navigate(`/chariots/${r.id}`)} />)
-            ) : (
-              <div className="rounded-2xl bg-white/70 shadow-sm p-6 text-center text-gray-600">
-                Rien à faire pour l’instant
-              </div>
-            )}
-          </ColumnShell>
+        {view === "deliver" ? (
+          <div className="grid lg:grid-cols-3 gap-6">
+            <ColumnShell title="À faire" icon={<FaClipboardList />} count={deliverCols["à faire"].length} headerVariant="jaune">
+              {deliverCols["à faire"].length ? (
+                deliverCols["à faire"].map((r) => <DeliverCard key={r.id} r={r} onOpen={() => navigate(`/chariots/${r.id}`)} />)
+              ) : (
+                <div className="rounded-2xl bg-white/70 shadow-sm p-6 text-center text-gray-600">Rien à faire</div>
+              )}
+            </ColumnShell>
 
-          <ColumnShell title="En cours" icon={<FaPlayCircle />} count={cols["en cours"].length} headerVariant="bordeaux">
-            {cols["en cours"].length ? (
-              cols["en cours"].map((r) => <Card key={r.id} r={r} onOpen={() => navigate(`/chariots/${r.id}`)} />)
-            ) : (
-              <div className="rounded-2xl bg-white/70 shadow-sm p-6 text-center text-gray-600">
-                Aucune préparation en cours
-              </div>
-            )}
-          </ColumnShell>
+            <ColumnShell title="En cours" icon={<FaPlayCircle />} count={deliverCols["en cours"].length} headerVariant="bordeaux">
+              {deliverCols["en cours"].length ? (
+                deliverCols["en cours"].map((r) => <DeliverCard key={r.id} r={r} onOpen={() => navigate(`/chariots/${r.id}`)} />)
+              ) : (
+                <div className="rounded-2xl bg-white/70 shadow-sm p-6 text-center text-gray-600">Aucune préparation</div>
+              )}
+            </ColumnShell>
 
-          <ColumnShell title="Terminé" icon={<FaCheckCircle />} count={cols["terminé"].length} headerVariant="ok">
-            {cols["terminé"].length ? (
-              cols["terminé"].map((r) => <Card key={r.id} r={r} onOpen={() => navigate(`/report/${r.id}`)} />)
-            ) : (
-              <div className="rounded-2xl bg-white/70 shadow-sm p-6 text-center text-gray-600">
-                Aucun chariot terminé
-              </div>
-            )}
-          </ColumnShell>
-        </div>
+            <ColumnShell title="Terminé" icon={<FaCheckCircle />} count={deliverCols["terminé"].length} headerVariant="ok">
+              {deliverCols["terminé"].length ? (
+                deliverCols["terminé"].map((r) => <DeliverCard key={r.id} r={r} onOpen={() => navigate(`/report/${r.id}`)} />)
+              ) : (
+                <div className="rounded-2xl bg-white/70 shadow-sm p-6 text-center text-gray-600">Aucun chariot terminé</div>
+              )}
+            </ColumnShell>
+          </div>
+        ) : (
+          <div className="grid lg:grid-cols-4 gap-6">
+            <ColumnShell title="En attente" icon={<FaTruck />} count={retrieveCols.attente.length} headerVariant="gris">
+              {retrieveCols.attente.length ? (
+                retrieveCols.attente.map((r) => <RetrieveCard key={r.id} r={r} onOpen={() => navigate(`/chariots/${r.id}`)} />)
+              ) : (
+                <div className="rounded-2xl bg-white/70 shadow-sm p-6 text-center text-gray-600">Aucune demande</div>
+              )}
+            </ColumnShell>
+
+            <ColumnShell title="À scanner (ligne)" icon={<FaQrcodeIcon />} count={retrieveCols.scan.length} headerVariant="jaune">
+              {retrieveCols.scan.length ? (
+                retrieveCols.scan.map((r) => <RetrieveCard key={r.id} r={r} onOpen={() => navigate(`/chariots/${r.id}`)} />)
+              ) : (
+                <div className="rounded-2xl bg-white/70 shadow-sm p-6 text-center text-gray-600">Rien à scanner</div>
+              )}
+            </ColumnShell>
+
+            <ColumnShell title="Prêt à récupérer" icon={<FaUndoAlt />} count={retrieveCols.pret.length} headerVariant="ok">
+              {retrieveCols.pret.length ? (
+                retrieveCols.pret.map((r) => <RetrieveCard key={r.id} r={r} onOpen={() => navigate(`/chariots/${r.id}`)} />)
+              ) : (
+                <div className="rounded-2xl bg-white/70 shadow-sm p-6 text-center text-gray-600">Aucun prêt</div>
+              )}
+            </ColumnShell>
+
+            <ColumnShell title="Récupéré" icon={<FaCheckCircle />} count={retrieveCols.recupere.length} headerVariant="ok">
+              {retrieveCols.recupere.length ? (
+                retrieveCols.recupere.map((r) => <RetrieveCard key={r.id} r={r} onOpen={() => navigate(`/chariots/${r.id}`)} />)
+              ) : (
+                <div className="rounded-2xl bg-white/70 shadow-sm p-6 text-center text-gray-600">Aucun récupéré</div>
+              )}
+            </ColumnShell>
+          </div>
+        )}
+
+        {view === "retrieve" && retrieveEnriched.length === 0 ? (
+          <div className="rounded-2xl bg-white/70 shadow-sm p-6 text-center text-gray-700">
+            Aucune demande avec une liste <span className="font-bold">à récupérer</span> (retrieveEquipmentRefs).
+          </div>
+        ) : null}
       </div>
     </div>
   );
+}
+
+/**
+ * Petit hack pour icône QR sans rajouter d’import ailleurs :
+ * (si tu préfères, remplace FaQrcodeIcon par FaQrcode et ajoute l'import)
+ */
+function FaQrcodeIcon() {
+  return <span className="font-extrabold">QR</span>;
 }

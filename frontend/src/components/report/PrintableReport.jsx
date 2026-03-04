@@ -10,7 +10,9 @@ function chunk(arr, size) {
 
 export default function PrintableReport({ report }) {
   const generatedAt = report.generatedAt || new Date().toISOString();
-  const pages = useMemo(() => chunk(report.items || [], 12), [report.items]);
+  const delivered = report.items || [];
+  const retrieved = report.retrievedItems || report.itemsToRetrieve || report.retrieveItems || [];
+  const pages = useMemo(() => chunk(delivered, 12), [delivered]);
 
   return (
     <div className="bg-white text-black">
@@ -76,6 +78,59 @@ export default function PrintableReport({ report }) {
               </tbody>
             </table>
           </div>
+
+          {idx === 0 && retrieved?.length ? (
+            <div className="mt-6 border rounded-xl overflow-hidden">
+              <div className="px-4 py-3 bg-gray-50 font-bold">Équipements à récupérer de la ligne</div>
+              <table className="w-full text-sm">
+                <thead className="bg-[#790022] text-white">
+                  <tr>
+                    <th className="p-3 text-left">Ref</th>
+                    <th className="p-3 text-left">Description</th>
+                    <th className="p-3 text-left">Statut</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {retrieved.slice(0, 18).map((it, r) => (
+                    <tr key={`${it.ref}-${r}`} className={r % 2 ? "bg-gray-50" : ""}>
+                      <td className="p-3 font-semibold">{it.ref}</td>
+                      <td className="p-3">{it.description || ""}</td>
+                      <td className="p-3">À réceptionner</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
+
+          {idx === pages.length - 1 ? (
+            <div className="mt-6 grid grid-cols-2 gap-6 text-sm">
+              <div className="border rounded-xl p-4">
+                <div className="font-bold">Signature outilleur</div>
+                <div className="mt-3 h-10 border-b" />
+                <div className="mt-2 text-xs text-gray-700">Nom + date/heure</div>
+              </div>
+              <div className="border rounded-xl p-4">
+                <div className="font-bold">Signature opérateur (réception ligne)</div>
+                <div className="mt-3 h-10 border-b" />
+                <div className="mt-2 text-xs text-gray-700">Nom + date/heure</div>
+              </div>
+
+              <div className="border rounded-xl p-4 col-span-2">
+                <div className="font-bold">Association OF</div>
+                <div className="mt-3 grid grid-cols-3 gap-4">
+                  <div className="col-span-2">
+                    <div className="text-xs text-gray-700">Code barre OF</div>
+                    <div className="mt-2 h-10 border-b" />
+                  </div>
+                  <div>
+                    <div className="text-xs text-gray-700">OF (si déjà connu)</div>
+                    <div className="mt-2 font-semibold">{report.ofCode || ""}</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          ) : null}
 
           <div className="mt-5 flex items-center justify-between text-xs text-gray-700">
             <div>Horodatage : {formatFR(generatedAt, true)}</div>
